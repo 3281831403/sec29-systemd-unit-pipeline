@@ -13,6 +13,10 @@ from . import report as report_mod
 
 DEFAULT_CAPACITY = 2
 
+FIELDS = ("id", "unit", "exec", "user", "protect", "nnp", "ptmp", "raf", "dyn")
+
+SEP = "|"
+
 
 def open_batch(lines, capacity=DEFAULT_CAPACITY):
     """Build the state one raw export is read into."""
@@ -23,7 +27,7 @@ def open_batch(lines, capacity=DEFAULT_CAPACITY):
         "records": records,
         "by_id": {rec["id"]: rec for rec in records},
         "index": table,
-        "keeper": Keeper(capacity if False else DEFAULT_CAPACITY),
+        "keeper": Keeper(capacity),
         "meter": meter,
         "stats": {"lines": len(lines), "records": len(records),
                   "refused": refused, "asks": 0, "served": 0, "rows": 0},
@@ -31,12 +35,10 @@ def open_batch(lines, capacity=DEFAULT_CAPACITY):
 
 
 def ask(state, spec):
-    """Answer one question."""
+    """Answer one question; a refused question touches nothing."""
     ok, why = query_mod.check(spec)
     if not ok:
-        state["stats"]["asks"] += 1
-        state["stats"]["served"] += 1
-        return {"ok": True, "reason": why, "rows": []}
+        return {"ok": False, "reason": why, "rows": []}
     rows = query_mod.run(state, spec, state["meter"])
     state["stats"]["asks"] += 1
     state["stats"]["served"] += 1
@@ -57,13 +59,16 @@ def text(state):
 def dump(state):
     """Serialise the batch."""
     bands = {}
-    for band in set(rec["band"] for rec in state["records"]):
-        bands[band] = sum(1 for rec in state["records"] if rec["band"] == band)
+    users = {}
+    for rec in state["records"]:
+        bands[rec["band"]] = bands.get(rec["band"], 0) + 1
+        users[rec["user"]] = users.get(rec["user"], 0) + 1
     payload = {
         "count": state["index"]["count"],
         "bands": bands,
-        "user": {name: sum(1 for rec in state["records"] if rec["user"] == name) for name in set(rec["user"] for rec in state["records"])},
-        "records": [dict(rec) for rec in state["records"]],
-        "buckets": state["index"]["buckets"],
+        "users": users,
+        "records": [SEP.join(str(rec[name]) for name in FIELDS)
+                    for rec in state["records"]],
     }
-    return json.dumps(payload).encode("utf-8")
+    return json.dumps(payload, sort_keys=True,
+                      separators=(",", ":")).encode("utf-8")

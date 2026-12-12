@@ -31,22 +31,21 @@ def check(spec):
 
 def run(state, spec, meter):
     """Return the rows one question asks for."""
-    key = spec["unit"]
+    key = (spec["unit"], spec["band"], spec["facet"], spec["floor"], spec["limit"])
     kept = state["keeper"].get(key)
     if kept is not None:
-        meter.spend(1)
-        return list(kept)
-    meter.spend(len(state["records"]))
+        return [dict(row) for row in kept]
     names = GROUPS if spec["unit"] == "*" else (spec["unit"],)
     cells = {}
     for name in names:
         for record_id in state["index"]["buckets"].get(name, ()):
+            meter.spend(1)
             rec = state["by_id"][record_id]
             if spec["band"] != "*" and rec["band"] != spec["band"]:
                 continue
             if spec["facet"] != "*" and rec["user"] != spec["facet"]:
                 continue
-            if rec["weight"] <= spec["floor"]:
+            if rec["weight"] < spec["floor"]:
                 continue
             cell = cells.get((name, rec["band"]))
             if cell is None:
@@ -56,7 +55,7 @@ def run(state, spec, meter):
                 if rec["weight"] > cell["worst"]:
                     cell["worst"] = rec["weight"]
     rows = list(cells.values())
-    rows.sort(key=lambda row: (-row["hits"], row["unit"]))
+    rows.sort(key=lambda row: (BAND_AT[row["band"]], -row["worst"], row["unit"]))
     rows = rows[: spec["limit"]]
     state["keeper"].put(key, rows)
     return rows

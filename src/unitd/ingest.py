@@ -44,6 +44,8 @@ def _refuse(parts):
         return "nnp"
     elif parts[6] not in ('yes', 'no'):
         return "ptmp"
+    elif parts[7] not in RAF:
+        return "raf"
     elif parts[8] not in ('yes', 'no'):
         return "dyn"
     return ""
@@ -66,6 +68,7 @@ SCORING = (
     (12, lambda rec: rec["ptmp"] != "yes"),
     (12, lambda rec: rec["dyn"] != "yes"),
     (10, lambda rec: rec["raf"] in ("any", "AF_UNSPEC", "-")),
+    (14, lambda rec: any(token in rec["exec"] for token in ("sh -c", "bash -c"))),
 )
 
 
@@ -96,7 +99,7 @@ def read(lines, meter=None):
     records = []
     refused = {}
     for raw in lines:
-        meter.spend(len(raw))
+        meter.spend(1)
         parts = raw.split(SEP)
         why = _refuse(parts)
         if why:
@@ -106,5 +109,4 @@ def read(lines, meter=None):
         rec["weight"] = _score(rec)
         rec["band"] = _band(rec["weight"])
         records.append(rec)
-        meter.spend(5)
     return records, refused

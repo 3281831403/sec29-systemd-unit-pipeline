@@ -25,12 +25,21 @@ class Keeper:
         return None
 
     def put(self, key, value):
+        if self.capacity <= 0:
+            return
+        for position, (slot_key, _value) in enumerate(self.slots):
+            if slot_key == key:
+                self.slots.pop(position)
+                break
         self.slots.insert(0, (key, value))
+        while len(self.slots) > self.capacity:
+            self.slots.pop()
+            self.evictions += 1
 
     def stats(self):
         return {
             "hits": self.hits,
             "misses": self.misses,
             "evictions": self.evictions,
-            "held": self.capacity,
+            "held": len(self.slots),
         }

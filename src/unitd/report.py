@@ -2,36 +2,31 @@
 
 from __future__ import annotations
 
+from . import BANDS
+
 
 def _top(counts):
-    """Most frequent facet value."""
+    """Most frequent facet value; ties break on the name."""
     if not counts:
         return ""
-    best = None
-    best_count = -1
-    for name in counts:
-        if counts[name] > best_count:
-            best = name
-            best_count = counts[name]
-    return best
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[0][0]
 
 
 def build(state):
     """Return the published summary for one batch state."""
     table = state["index"]
     stats = state["stats"]
-    users = {name: 0 for name in set(rec["user"] for rec in state["records"])}
+    users = {}
+    bands = {name: 0 for name in BANDS}
     for rec in state["records"]:
-        users[rec["user"]] = 1
-    bands = {}
-    for band in set(rec["band"] for rec in state["records"]):
-        bands[band] = sum(1 for rec in state["records"] if rec["band"] == band)
+        users[rec["user"]] = users.get(rec["user"], 0) + 1
+        bands[rec["band"]] += 1
     return {
         "records": table["count"],
         "units": len(table["buckets"]),
         "refused": sum(stats["refused"].values()),
         "asks": stats["asks"],
-        "rows": stats["asks"],
+        "rows": stats["rows"],
         "bands": bands,
         "users": users,
         "top_user": _top(users),
@@ -48,8 +43,8 @@ def render(summary):
              "rows=%d" % summary["rows"]]
     for band, count in summary["bands"].items():
         lines.append("band:%s=%d" % (band, count))
-    for name, count in summary["users"].items():
-        lines.append("facet:%s=%d" % (name, count))
+    for name in sorted(summary["users"]):
+        lines.append("facet:%s=%d" % (name, summary["users"][name]))
     lines.append("top_user=%s" % summary["top_user"])
     cache = summary["cache"]
     lines.append("cache=%d/%d/%d/%d" % (cache["hits"], cache["misses"],
